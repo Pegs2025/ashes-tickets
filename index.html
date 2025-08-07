@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Ashes QR Tickets</title>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode/build/qrcode.min.js"></script>
+</head>
+<body>
+  <h1>Saturday – Ashes 22nd November 2025</h1>
+
+  <h3>Create Ticket</h3>
+  <input type="text" id="name" placeholder="Enter name">
+  <button onclick="generateTicket()">Generate QR</button>
+  <br><br>
+  <canvas id="qrcode"></canvas>
+  <p id="ticketId"></p>
+
+  <h3>Scan Ticket</h3>
+  <input type="text" id="scanId" placeholder="Paste Ticket ID">
+  <button onclick="scanTicket()">Scan</button>
+  <p id="scanResult"></p>
+
+  <script>
+    const SHEET_WEBHOOK = "https://sheet.best/api/sheets/YOUR_SHEET_ID";
+
+    function generateTicket() {
+      const name = document.getElementById('name').value;
+      const id = "SAT-ASHES-" + Date.now();
+      const data = { id, name, createdAt: new Date().toISOString(), redeemedAt: "", status: "NOT_REDEEMED" };
+
+      fetch(SHEET_WEBHOOK, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+
+      QRCode.toCanvas(document.getElementById('qrcode'), id);
+      document.getElementById('ticketId').innerText = "Ticket ID: " + id;
+    }
+
+    async function scanTicket() {
+      const id = document.getElementById('scanId').value;
+      const res = await fetch(SHEET_WEBHOOK);
+      const data = await res.json();
+      const ticket = data.find(t => t.id === id);
+
+      if (!ticket) {
+        document.getElementById('scanResult').innerText = "Ticket not found.";
+        return;
+      }
+
+      if (ticket.status === "REDEEMED") {
+        document.getElementById('scanResult').innerText = "❌ Already redeemed at " + ticket.redeemedAt;
+        return;
+      }
+
+      // Mark as redeemed
+      await fetch(`${SHEET_WEBHOOK}/id/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ redeemedAt: new Date().toISOString(), status: "REDEEMED" })
+      });
+
+      document.getElementById('scanResult').innerText = "✅ Redeemed!";
+    }
+  </script>
+</body>
+</html>
